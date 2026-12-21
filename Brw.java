@@ -194,6 +194,10 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         gear = btn(tools, "⚙");
         bar = new EditText(a);
         bar.setSingleLine(true);
+        bar.setBackground(null);
+        bar.setPadding(dp(6), 0, dp(6), 0);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setIncludeFontPadding(false);
         bar.setTextSize(13 * us);
         bar.setTextColor(Color.WHITE);
         bar.setHintTextColor(Color.GRAY);
