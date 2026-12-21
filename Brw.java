@@ -141,6 +141,21 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         wv.getSettings().setJavaScriptEnabled(true);
         wv.getSettings().setDomStorageEnabled(true);
         wv.setWebChromeClient(new android.webkit.WebChromeClient() {
+            View full;
+            CustomViewCallback cb;
+            public void onShowCustomView(View v, CustomViewCallback c) {
+                if (full != null) { c.onCustomViewHidden(); return; }
+                full = v;
+                cb = c;
+                v.setBackgroundColor(Color.BLACK);
+                a.addContentView(v, new FrameLayout.LayoutParams(-1, -1));
+            }
+            public void onHideCustomView() {
+                if (full == null) return;
+                ((android.view.ViewGroup) full.getParent()).removeView(full);
+                full = null;
+                cb.onCustomViewHidden();
+            }
             public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
                 if (m.message().startsWith("BRW ")) {
                     try {
