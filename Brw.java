@@ -222,9 +222,9 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             } else {
                 w = Math.max(dp(240), Math.min(sw, (int) (e.getRawX() - dx)));
                 h = Math.max(dp(160), Math.min(sh, (int) (e.getRawY() - dy)));
-                size(w, h);
             }
         }
+        if (act == MotionEvent.ACTION_UP && v == grip) size(w, h);
         return true;
     }
 
