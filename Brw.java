@@ -31,6 +31,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     TextView title, min, max, close, back, fwd, reload, grip;
     EditText bar;
     WebView wv;
+    FrameLayout area;
     float d, dx, dy;
     int w, h, sw, sh;
     boolean isMin, isMax;
@@ -148,7 +149,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 full = v;
                 cb = c;
                 v.setBackgroundColor(Color.BLACK);
-                a.addContentView(v, new FrameLayout.LayoutParams(-1, -1));
+                area.addView(v, new FrameLayout.LayoutParams(-1, -1));
             }
             public void onHideCustomView() {
                 if (full == null) return;
@@ -180,7 +181,9 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                     + "var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments);l('pause diblok')};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
             }
         });
-        body.addView(wv, new LinearLayout.LayoutParams(-1, 0, 1));
+        area = new FrameLayout(a);
+        area.addView(wv, new FrameLayout.LayoutParams(-1, -1));
+        body.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout foot = row(Color.rgb(20, 21, 24));
         foot.setGravity(Gravity.END);
