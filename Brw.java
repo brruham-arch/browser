@@ -34,7 +34,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     float d, dx, dy;
     int w, h, sw, sh;
     boolean isMin, isMax;
-    float oldX, oldY;
+    float oldX, oldY, oldS;
 
     Brw(String u) { first = u; }
 
@@ -179,6 +179,8 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
 
         a.addContentView(root, new FrameLayout.LayoutParams(w, h, Gravity.TOP | Gravity.LEFT));
+        root.setPivotX(0);
+        root.setPivotY(0);
         root.setX((sw - w) / 2);
         root.setY((sh - h) / 2);
         wv.loadUrl(first);
@@ -199,32 +201,37 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         else if (v == min) {
             isMin = !isMin;
             body.setVisibility(isMin ? View.GONE : View.VISIBLE);
-            size(isMin ? dp(220) : (isMax ? -1 : w), isMin ? -2 : (isMax ? -1 : h));
+            size(isMin ? dp(220) : w, isMin ? -2 : h);
         } else if (v == max && !isMin) {
             isMax = !isMax;
             if (isMax) { oldX = root.getX(); oldY = root.getY(); }
-            size(isMax ? -1 : w, isMax ? -1 : h);
+            if (isMax) oldS = root.getScaleX();
+            zoom(isMax ? Math.min((float) sw / w, (float) sh / h) : oldS);
             root.setX(isMax ? 0 : oldX);
             root.setY(isMax ? 0 : oldY);
         }
+    }
+
+    void zoom(float z) {
+        root.setScaleX(z);
+        root.setScaleY(z);
     }
 
     public boolean onTouch(View v, MotionEvent e) {
         if (isMax) return true;
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
-            dx = e.getRawX() - (v == title ? root.getX() : w);
-            dy = e.getRawY() - (v == title ? root.getY() : h);
+            dx = e.getRawX() - (v == title ? root.getX() : w * root.getScaleX());
+            dy = e.getRawY() - root.getY();
         } else if (act == MotionEvent.ACTION_MOVE) {
             if (v == title) {
                 root.setX(Math.max(0, Math.min(sw - dp(80), e.getRawX() - dx)));
                 root.setY(Math.max(0, Math.min(sh - dp(32), e.getRawY() - dy)));
             } else {
-                w = Math.max(dp(240), Math.min(sw, (int) (e.getRawX() - dx)));
-                h = Math.max(dp(160), Math.min(sh, (int) (e.getRawY() - dy)));
+                float z = (e.getRawX() - dx) / w;
+                zoom(Math.max(0.4f, Math.min(Math.min((float) sw / w, (float) sh / h), z)));
             }
         }
-        if (act == MotionEvent.ACTION_UP && v == grip) size(w, h);
         return true;
     }
 
