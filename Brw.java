@@ -1,5 +1,6 @@
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
@@ -9,13 +10,18 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.FileWriter;
 import java.lang.reflect.Field;
@@ -23,20 +29,22 @@ import java.net.URLEncoder;
 import java.util.Map;
 
 public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener, TextView.OnEditorActionListener {
+    static final String DESK = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
     static Brw ui;
     static String pkg = "";
     final String first;
     Activity a;
-    LinearLayout root, body;
-    TextView title, min, max, close, back, fwd, reload, grip;
+    SharedPreferences sp;
+    LinearLayout root, body, panel;
+    ScrollView sv;
+    TextView title, min, max, close, back, fwd, reload, gear, grip;
     EditText bar;
     WebView wv;
-    TextView mute;
     FrameLayout area;
-    float d, dx, dy;
-    int w, h, sw, sh;
-    boolean isMin, isMax;
-    float oldX, oldY, oldS;
+    float d, dx, dy, oldX, oldY, px = -1, py = -1, us = 1;
+    int w, h, sw, sh, pg = 100, uis = 100;
+    boolean isMin, isMax, desk, js = true, pOpen;
+    String home;
 
     Brw(String u) { first = u; }
 
@@ -67,6 +75,12 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             }
             a = activity();
             if (a == null) { log("activity tidak ada"); return; }
+            sp = a.getSharedPreferences("brw", 0);
+            uis = sp.getInt("ui", 100);
+            pg = sp.getInt("pg", 100);
+            desk = sp.getBoolean("desk", false);
+            js = sp.getBoolean("js", true);
+            home = sp.getString("home", first);
             build();
             ui = this;
             log("jendela dibuat");
@@ -75,13 +89,13 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         }
     }
 
-    int dp(int v) { return (int) (v * d); }
+    int dp(int v) { return (int) (v * d * us); }
 
     TextView btn(LinearLayout p, String s) {
         TextView t = new TextView(a);
         t.setText(s);
         t.setTextColor(Color.WHITE);
-        t.setTextSize(16);
+        t.setTextSize(16 * us);
         t.setGravity(Gravity.CENTER);
         t.setOnClickListener(this);
         p.addView(t, new LinearLayout.LayoutParams(dp(36), dp(32)));
@@ -94,56 +108,11 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         return l;
     }
 
-    void build() {
-        d = a.getResources().getDisplayMetrics().density;
-        sw = a.getResources().getDisplayMetrics().widthPixels;
-        sh = a.getResources().getDisplayMetrics().heightPixels;
-        w = sw * 7 / 10;
-        h = sh * 7 / 10;
-
-        root = new LinearLayout(a);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(32, 33, 36));
-        root.setClickable(true);
-
-        LinearLayout head = row(Color.rgb(20, 21, 24));
-        title = new TextView(a);
-        title.setText("Browser");
-        title.setTextColor(Color.WHITE);
-        title.setSingleLine(true);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(10), 0, 0, 0);
-        title.setOnTouchListener(this);
-        head.addView(title, new LinearLayout.LayoutParams(0, dp(32), 1));
-        min = btn(head, "—");
-        max = btn(head, "□");
-        close = btn(head, "✕");
-        root.addView(head);
-
-        body = new LinearLayout(a);
-        body.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout tools = row(Color.rgb(45, 46, 50));
-        back = btn(tools, "◀");
-        fwd = btn(tools, "▶");
-        reload = btn(tools, "⟳");
-        mute = btn(tools, "🔊");
-        bar = new EditText(a);
-        bar.setSingleLine(true);
-        bar.setTextSize(13);
-        bar.setTextColor(Color.WHITE);
-        bar.setHintTextColor(Color.GRAY);
-        bar.setHint("Cari atau ketik URL");
-        bar.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        bar.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        bar.setSelectAllOnFocus(true);
-        bar.setOnEditorActionListener(this);
-        tools.addView(bar, new LinearLayout.LayoutParams(0, dp(36), 1));
-        body.addView(tools);
-
+    void makeWeb() {
         wv = new WebView(a);
-        wv.getSettings().setJavaScriptEnabled(true);
         wv.getSettings().setDomStorageEnabled(true);
-        wv.setWebChromeClient(new android.webkit.WebChromeClient() {
+        applySettings();
+        wv.setWebChromeClient(new WebChromeClient() {
             View full;
             CustomViewCallback cb;
             public void onShowCustomView(View v, CustomViewCallback c) {
@@ -155,19 +124,9 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             }
             public void onHideCustomView() {
                 if (full == null) return;
-                ((android.view.ViewGroup) full.getParent()).removeView(full);
+                ((ViewGroup) full.getParent()).removeView(full);
                 full = null;
                 cb.onCustomViewHidden();
-            }
-            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
-                if (m.message().startsWith("BRW ")) {
-                    try {
-                        FileWriter f = new FileWriter("/storage/emulated/0/Android/media/" + pkg + "/brw_media.log", true);
-                        f.write(m.message() + "\n");
-                        f.close();
-                    } catch (Throwable t) {}
-                }
-                return true;
             }
         });
         wv.setWebViewClient(new WebViewClient() {
@@ -184,14 +143,81 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             public void onPageFinished(WebView v, String u) {
                 title.setText(v.getTitle());
                 if (!bar.hasFocus()) bar.setText(u);
-                v.evaluateJavascript("if(!window.__b){window.__b=1;var l=function(m){console.log('BRW '+m)};"
-                    + "['play','playing','pause','waiting','stalled','error'].forEach(function(n){document.addEventListener(n,function(e){var x=e.target;"
-                    + "l(n+' t='+x.currentTime+' rs='+x.readyState+' vis='+document.visibilityState+(x.error?' err='+x.error.code:''))},true)});"
-                    + "var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments);l('pause diblok')};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
+                v.evaluateJavascript("if(!window.__b){window.__b=1;var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments)};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
             }
         });
+        wv.loadUrl(home);
+    }
+
+    void applySettings() {
+        WebSettings s = wv.getSettings();
+        s.setJavaScriptEnabled(js);
+        s.setUserAgentString(desk ? DESK : null);
+        s.setUseWideViewPort(desk);
+        s.setLoadWithOverviewMode(desk);
+        wv.setInitialScale(pg == 100 ? 0 : pg);
+    }
+
+    void build() {
+        d = a.getResources().getDisplayMetrics().density;
+        sw = a.getResources().getDisplayMetrics().widthPixels;
+        sh = a.getResources().getDisplayMetrics().heightPixels;
+        us = uis / 100f;
+        if (w == 0) { w = sw * 7 / 10; h = sh * 7 / 10; }
+
+        root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.rgb(32, 33, 36));
+        root.setClickable(true);
+
+        LinearLayout head = row(Color.rgb(20, 21, 24));
+        title = new TextView(a);
+        title.setText("Browser");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(14 * us);
+        title.setSingleLine(true);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setPadding(dp(10), 0, 0, 0);
+        title.setOnTouchListener(this);
+        head.addView(title, new LinearLayout.LayoutParams(0, dp(32), 1));
+        min = btn(head, "—");
+        max = btn(head, "□");
+        close = btn(head, "✕");
+        root.addView(head);
+
+        body = new LinearLayout(a);
+        body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout tools = row(Color.rgb(45, 46, 50));
+        back = btn(tools, "◀");
+        fwd = btn(tools, "▶");
+        reload = btn(tools, "⟳");
+        gear = btn(tools, "⚙");
+        bar = new EditText(a);
+        bar.setSingleLine(true);
+        bar.setTextSize(13 * us);
+        bar.setTextColor(Color.WHITE);
+        bar.setHintTextColor(Color.GRAY);
+        bar.setHint("Cari atau ketik URL");
+        bar.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        bar.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        bar.setSelectAllOnFocus(true);
+        bar.setOnEditorActionListener(this);
+        tools.addView(bar, new LinearLayout.LayoutParams(0, dp(36), 1));
+        body.addView(tools);
+
+        if (wv == null) makeWeb();
+        else ((ViewGroup) wv.getParent()).removeView(wv);
         area = new FrameLayout(a);
         area.addView(wv, new FrameLayout.LayoutParams(-1, -1));
+        sv = new ScrollView(a);
+        sv.setBackgroundColor(Color.rgb(32, 33, 36));
+        panel = new LinearLayout(a);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(10), dp(6), dp(10), dp(6));
+        sv.addView(panel);
+        sv.setVisibility(pOpen ? View.VISIBLE : View.GONE);
+        area.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        fillPanel();
         body.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout foot = row(Color.rgb(20, 21, 24));
@@ -206,11 +232,89 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
 
         a.addContentView(root, new FrameLayout.LayoutParams(w, h, Gravity.TOP | Gravity.LEFT));
-        root.setPivotX(0);
-        root.setPivotY(0);
-        root.setX((sw - w) / 2);
-        root.setY((sh - h) / 2);
-        wv.loadUrl(first);
+        root.setX(px < 0 ? (sw - w) / 2 : px);
+        root.setY(py < 0 ? (sh - h) / 2 : py);
+        if (wv.getUrl() != null) bar.setText(wv.getUrl());
+    }
+
+    void rebuild() {
+        px = root.getX();
+        py = root.getY();
+        isMin = false;
+        isMax = false;
+        ((ViewGroup) root.getParent()).removeView(root);
+        build();
+    }
+
+    TextView pb(String s, String tag) {
+        TextView t = new TextView(a);
+        t.setText(s);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(13 * us);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(10), dp(8), dp(10), dp(8));
+        t.setBackgroundColor(Color.rgb(60, 61, 66));
+        t.setTag(tag);
+        t.setOnClickListener(this);
+        return t;
+    }
+
+    void row1(String s, String tag) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        panel.addView(pb(s, tag), lp);
+    }
+
+    void row2(String label, String val, String m, String p) {
+        LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView l = new TextView(a);
+        l.setText(label);
+        l.setTextColor(Color.WHITE);
+        l.setTextSize(13 * us);
+        r.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(pb("−", m));
+        TextView v = new TextView(a);
+        v.setText(val);
+        v.setTextColor(Color.WHITE);
+        v.setTextSize(13 * us);
+        v.setGravity(Gravity.CENTER);
+        r.addView(v, new LinearLayout.LayoutParams(dp(56), -2));
+        r.addView(pb("+", p));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        panel.addView(r, lp);
+    }
+
+    void fillPanel() {
+        panel.removeAllViews();
+        row2("Skala UI", uis + "%", "u-", "u+");
+        row2("Skala halaman", pg + "%", "p-", "p+");
+        row1("Mode desktop: " + (desk ? "ON" : "OFF"), "desk");
+        row1("JavaScript: " + (js ? "ON" : "OFF"), "js");
+        row1("Jadikan halaman ini beranda", "home");
+        row1("Hapus cache", "cache");
+        row1("Hapus cookie", "cookie");
+        row1("Hapus riwayat", "hist");
+    }
+
+    void tag(String t) {
+        boolean rb = false, rl = false;
+        if (t.equals("u-")) { uis = Math.max(50, uis - 10); rb = true; }
+        else if (t.equals("u+")) { uis = Math.min(150, uis + 10); rb = true; }
+        else if (t.equals("p-")) { pg = Math.max(30, pg - 10); rl = true; }
+        else if (t.equals("p+")) { pg = Math.min(200, pg + 10); rl = true; }
+        else if (t.equals("desk")) { desk = !desk; rl = true; }
+        else if (t.equals("js")) { js = !js; rl = true; }
+        else if (t.equals("home") && wv.getUrl() != null) home = wv.getUrl();
+        else if (t.equals("cache")) wv.clearCache(true);
+        else if (t.equals("cookie")) CookieManager.getInstance().removeAllCookies(null);
+        else if (t.equals("hist")) wv.clearHistory();
+        sp.edit().putInt("ui", uis).putInt("pg", pg).putBoolean("desk", desk)
+            .putBoolean("js", js).putString("home", home).apply();
+        if (rb) { rebuild(); return; }
+        if (rl) { applySettings(); wv.reload(); }
+        fillPanel();
     }
 
     void size(int nw, int nh) {
@@ -221,43 +325,43 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     public void onClick(View v) {
+        Object t = v.getTag();
+        if (t != null) { tag((String) t); return; }
         if (v == back && wv.canGoBack()) wv.goBack();
         else if (v == fwd && wv.canGoForward()) wv.goForward();
         else if (v == reload) wv.reload();
-        else if (v == mute) wv.evaluateJavascript("var x=document.querySelector('video');if(x)x.muted=!x.muted", null);
+        else if (v == gear) {
+            pOpen = !pOpen;
+            sv.setVisibility(pOpen ? View.VISIBLE : View.GONE);
+        }
         else if (v == close) root.setVisibility(View.GONE);
         else if (v == min) {
             isMin = !isMin;
             body.setVisibility(isMin ? View.GONE : View.VISIBLE);
-            size(isMin ? dp(220) : w, isMin ? -2 : h);
+            size(isMin ? dp(220) : (isMax ? -1 : w), isMin ? -2 : (isMax ? -1 : h));
         } else if (v == max && !isMin) {
             isMax = !isMax;
             if (isMax) { oldX = root.getX(); oldY = root.getY(); }
-            if (isMax) oldS = root.getScaleX();
-            zoom(isMax ? Math.min((float) sw / w, (float) sh / h) : oldS);
+            size(isMax ? -1 : w, isMax ? -1 : h);
             root.setX(isMax ? 0 : oldX);
             root.setY(isMax ? 0 : oldY);
         }
-    }
-
-    void zoom(float z) {
-        root.setScaleX(z);
-        root.setScaleY(z);
     }
 
     public boolean onTouch(View v, MotionEvent e) {
         if (isMax) return true;
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
-            dx = e.getRawX() - (v == title ? root.getX() : w * root.getScaleX());
-            dy = e.getRawY() - root.getY();
+            dx = e.getRawX() - (v == title ? root.getX() : w);
+            dy = e.getRawY() - (v == title ? root.getY() : h);
         } else if (act == MotionEvent.ACTION_MOVE) {
             if (v == title) {
                 root.setX(Math.max(0, Math.min(sw - dp(80), e.getRawX() - dx)));
                 root.setY(Math.max(0, Math.min(sh - dp(32), e.getRawY() - dy)));
             } else {
-                float z = (e.getRawX() - dx) / w;
-                zoom(Math.max(0.4f, Math.min(Math.min((float) sw / w, (float) sh / h), z)));
+                w = Math.max(dp(240), Math.min(sw, (int) (e.getRawX() - dx)));
+                h = Math.max(dp(160), Math.min(sh, (int) (e.getRawY() - dy)));
+                size(w, h);
             }
         }
         return true;
