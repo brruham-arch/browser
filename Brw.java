@@ -174,6 +174,13 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             public boolean shouldOverrideUrlLoading(WebView v, String u) {
                 return !u.startsWith("http");
             }
+            public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
+                if (u.startsWith("https://m.youtube.com") && !u.contains("app=desktop")) {
+                    v.stopLoading();
+                    v.loadUrl(u.replace("//m.youtube.com", "//www.youtube.com")
+                        + (u.contains("?") ? "&" : "?") + "app=desktop&persist_app=1");
+                }
+            }
             public void onPageFinished(WebView v, String u) {
                 title.setText(v.getTitle());
                 if (!bar.hasFocus()) bar.setText(u);
