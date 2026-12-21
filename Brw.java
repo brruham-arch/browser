@@ -2,6 +2,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.ScaleGestureDetector;
+import android.widget.ProgressBar;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -41,6 +44,9 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     EditText bar;
     WebView wv;
     FrameLayout area;
+    ProgressBar prog;
+    ScaleGestureDetector sg;
+    float pz = 1;
     float d, dx, dy, oldX, oldY, px = -1, py = -1, us = 1;
     int w, h, sw, sh, pg = 100, uis = 100;
     boolean isMin, isMax, desk, js = true, pOpen;
@@ -102,6 +108,13 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         return t;
     }
 
+    GradientDrawable rr(int c, int r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(c);
+        g.setCornerRadius(dp(r));
+        return g;
+    }
+
     LinearLayout row(int color) {
         LinearLayout l = new LinearLayout(a);
         l.setBackgroundColor(color);
@@ -113,6 +126,10 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         wv.getSettings().setDomStorageEnabled(true);
         applySettings();
         wv.setWebChromeClient(new WebChromeClient() {
+            public void onProgressChanged(WebView v, int p) {
+                prog.setProgress(p);
+                prog.setVisibility(p < 100 ? View.VISIBLE : View.GONE);
+            }
             View full;
             CustomViewCallback cb;
             public void onShowCustomView(View v, CustomViewCallback c) {
@@ -134,6 +151,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 return !u.startsWith("http");
             }
             public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
+                pz = 1;
                 if (u.startsWith("https://m.youtube.com") && !u.contains("app=desktop")) {
                     v.stopLoading();
                     v.loadUrl(u.replace("//m.youtube.com", "//www.youtube.com")
@@ -144,6 +162,19 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 title.setText(v.getTitle());
                 if (!bar.hasFocus()) bar.setText(u);
                 v.evaluateJavascript("if(!window.__b){window.__b=1;var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments)};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
+            }
+        });
+        sg = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            public boolean onScale(ScaleGestureDetector g) {
+                pz = Math.max(0.5f, Math.min(3f, pz * g.getScaleFactor()));
+                wv.evaluateJavascript("document.documentElement.style.zoom=" + pz, null);
+                return true;
+            }
+        });
+        wv.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, MotionEvent e) {
+                sg.onTouchEvent(e);
+                return sg.isInProgress();
             }
         });
         wv.loadUrl(home);
@@ -167,10 +198,11 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
 
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(32, 33, 36));
+        root.setBackground(rr(0xFF1E1F24, 14));
+        root.setClipToOutline(true);
         root.setClickable(true);
 
-        LinearLayout head = row(Color.rgb(20, 21, 24));
+        LinearLayout head = row(0xFF16171B);
         title = new TextView(a);
         title.setText("Browser");
         title.setTextColor(Color.WHITE);
@@ -183,19 +215,20 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         min = btn(head, "—");
         max = btn(head, "□");
         close = btn(head, "✕");
+        close.setTextColor(0xFFFF6B6B);
         root.addView(head);
 
         body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout tools = row(Color.rgb(45, 46, 50));
+        LinearLayout tools = row(0xFF1E1F24);
         back = btn(tools, "◀");
         fwd = btn(tools, "▶");
         reload = btn(tools, "⟳");
         gear = btn(tools, "⚙");
         bar = new EditText(a);
         bar.setSingleLine(true);
-        bar.setBackground(null);
-        bar.setPadding(dp(6), 0, dp(6), 0);
+        bar.setBackground(rr(0xFF33353B, 18));
+        bar.setPadding(dp(14), 0, dp(14), 0);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setIncludeFontPadding(false);
         bar.setTextSize(13 * us);
@@ -206,8 +239,16 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         bar.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         bar.setSelectAllOnFocus(true);
         bar.setOnEditorActionListener(this);
-        tools.addView(bar, new LinearLayout.LayoutParams(0, dp(36), 1));
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(34), 1);
+        bl.setMargins(dp(4), dp(4), dp(8), dp(4));
+        tools.addView(bar, bl);
         body.addView(tools);
+        prog = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+        prog.setMax(100);
+        prog.setVisibility(View.GONE);
+        prog.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF8AB4F8));
+        body.addView(prog, new LinearLayout.LayoutParams(-1, dp(2)));
 
         if (wv == null) makeWeb();
         else ((ViewGroup) wv.getParent()).removeView(wv);
@@ -224,7 +265,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         fillPanel();
         body.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout foot = row(Color.rgb(20, 21, 24));
+        LinearLayout foot = row(0xFF16171B);
         foot.setGravity(Gravity.END);
         grip = new TextView(a);
         grip.setText("◢");
@@ -257,7 +298,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         t.setTextSize(13 * us);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(10), dp(8), dp(10), dp(8));
-        t.setBackgroundColor(Color.rgb(60, 61, 66));
+        t.setBackground(rr(0xFF2F3036, 10));
         t.setTag(tag);
         t.setOnClickListener(this);
         return t;
