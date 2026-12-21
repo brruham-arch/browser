@@ -46,7 +46,8 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     FrameLayout area;
     ProgressBar prog;
     ScaleGestureDetector sg;
-    float pz = 1;
+    float pz = 1, tmp = 1;
+    long lt;
     float d, dx, dy, oldX, oldY, px = -1, py = -1, us = 1;
     int w, h, sw, sh, pg = 100, uis = 100;
     boolean isMin, isMax, desk, js = true, pOpen;
@@ -166,9 +167,19 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         });
         sg = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             public boolean onScale(ScaleGestureDetector g) {
-                pz = Math.max(0.5f, Math.min(3f, pz * g.getScaleFactor()));
-                wv.evaluateJavascript("document.documentElement.style.zoom=" + pz, null);
+                tmp = Math.max(0.5f / pz, Math.min(3f / pz, tmp * g.getScaleFactor()));
+                wv.setPivotX(g.getFocusX());
+                wv.setPivotY(g.getFocusY());
+                wv.setScaleX(tmp);
+                wv.setScaleY(tmp);
                 return true;
+            }
+            public void onScaleEnd(ScaleGestureDetector g) {
+                pz = pz * tmp;
+                tmp = 1;
+                wv.setScaleX(1);
+                wv.setScaleY(1);
+                wv.evaluateJavascript("document.documentElement.style.zoom=" + pz, null);
             }
         });
         wv.setOnTouchListener(new View.OnTouchListener() {
@@ -406,9 +417,10 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             } else {
                 w = Math.max(dp(240), Math.min(sw, (int) (e.getRawX() - dx)));
                 h = Math.max(dp(160), Math.min(sh, (int) (e.getRawY() - dy)));
-                size(w, h);
+                long n = android.os.SystemClock.uptimeMillis();
+                if (n - lt >= 100) { lt = n; size(w, h); }
             }
-        }
+        } else if (act == MotionEvent.ACTION_UP && v == grip) size(w, h);
         return true;
     }
 
