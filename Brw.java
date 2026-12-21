@@ -140,6 +140,18 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         wv = new WebView(a);
         wv.getSettings().setJavaScriptEnabled(true);
         wv.getSettings().setDomStorageEnabled(true);
+        wv.setWebChromeClient(new android.webkit.WebChromeClient() {
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                if (m.message().startsWith("BRW ")) {
+                    try {
+                        FileWriter f = new FileWriter("/storage/emulated/0/Android/media/" + pkg + "/brw_media.log", true);
+                        f.write(m.message() + "\n");
+                        f.close();
+                    } catch (Throwable t) {}
+                }
+                return true;
+            }
+        });
         wv.setWebViewClient(new WebViewClient() {
             public boolean shouldOverrideUrlLoading(WebView v, String u) {
                 return !u.startsWith("http");
@@ -147,6 +159,10 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             public void onPageFinished(WebView v, String u) {
                 title.setText(v.getTitle());
                 if (!bar.hasFocus()) bar.setText(u);
+                v.evaluateJavascript("if(!window.__b){window.__b=1;var l=function(m){console.log('BRW '+m)};"
+                    + "['play','playing','pause','waiting','stalled','error'].forEach(function(n){document.addEventListener(n,function(e){var x=e.target;"
+                    + "l(n+' t='+x.currentTime+' rs='+x.readyState+' vis='+document.visibilityState+(x.error?' err='+x.error.code:''))},true)});"
+                    + "var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){l('dipanggil pause '+new Error().stack);return p.apply(this,arguments)}}", null);
             }
         });
         body.addView(wv, new LinearLayout.LayoutParams(-1, 0, 1));
