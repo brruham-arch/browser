@@ -162,7 +162,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 v.evaluateJavascript("if(!window.__b){window.__b=1;var l=function(m){console.log('BRW '+m)};"
                     + "['play','playing','pause','waiting','stalled','error'].forEach(function(n){document.addEventListener(n,function(e){var x=e.target;"
                     + "l(n+' t='+x.currentTime+' rs='+x.readyState+' vis='+document.visibilityState+(x.error?' err='+x.error.code:''))},true)});"
-                    + "var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){l('dipanggil pause '+new Error().stack);return p.apply(this,arguments)}}", null);
+                    + "var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments);l('pause diblok')};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
             }
         });
         body.addView(wv, new LinearLayout.LayoutParams(-1, 0, 1));
