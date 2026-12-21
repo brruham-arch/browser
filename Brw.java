@@ -31,6 +31,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     TextView title, min, max, close, back, fwd, reload, grip;
     EditText bar;
     WebView wv;
+    TextView mute;
     FrameLayout area;
     float d, dx, dy;
     int w, h, sw, sh;
@@ -125,6 +126,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         back = btn(tools, "◀");
         fwd = btn(tools, "▶");
         reload = btn(tools, "⟳");
+        mute = btn(tools, "🔊");
         bar = new EditText(a);
         bar.setSingleLine(true);
         bar.setTextSize(13);
@@ -215,6 +217,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         if (v == back && wv.canGoBack()) wv.goBack();
         else if (v == fwd && wv.canGoForward()) wv.goForward();
         else if (v == reload) wv.reload();
+        else if (v == mute) wv.evaluateJavascript("var x=document.querySelector('video');if(x)x.muted=!x.muted", null);
         else if (v == close) root.setVisibility(View.GONE);
         else if (v == min) {
             isMin = !isMin;
