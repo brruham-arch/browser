@@ -61,6 +61,15 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         + "document.body.style.overflow='';}}"
         + "new MutationObserver(function(){if(!busy){busy=1;setTimeout(scan,300)}}).observe(document.documentElement,{childList:true,subtree:true});"
         + "scan();})()";
+    static boolean isAppLink(String u) {
+        if (u == null) return false;
+        if (!u.startsWith("http")) return true;
+        String h = android.net.Uri.parse(u).getHost();
+        if (h == null) return false;
+        if (h.endsWith("onelink.me") || h.startsWith("snssdk") || h.endsWith("apps.apple.com") || h.endsWith("itunes.apple.com")) return true;
+        return h.equals("play.google.com") && u.contains("/store");
+    }
+
     static Brw ui;
     static String pkg = "";
     final String first;
@@ -208,9 +217,10 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 return null;
             }
             public boolean shouldOverrideUrlLoading(WebView v, String u) {
-                return !u.startsWith("http");
+                return isAppLink(u);
             }
             public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
+                if (isAppLink(u)) { v.stopLoading(); if (v.canGoBack()) v.goBack(); return; }
                 pz = 1;
                 if (u.startsWith("https://m.youtube.com") && !u.contains("app=desktop")) {
                     v.stopLoading();
