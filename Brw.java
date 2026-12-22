@@ -56,6 +56,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     int w, h, sw, sh, pg = 100, uis = 100;
     boolean isMin, isMax, isMini, desk, js = true, pOpen, adb = true, skip = true;
     float spd = 1f;
+    String mode = "s";
     LinearLayout findRow;
     EditText findBar;
     TextView mini, fup, fdn, fx, mdrag, mexit, mgrip;
@@ -184,6 +185,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 }
             }
             public void onPageFinished(WebView v, String u) {
+                addHist(v.getTitle(), u);
                 if (v == wv) {
                     title.setText(v.getTitle());
                     if (!bar.hasFocus()) bar.setText(u);
@@ -423,7 +425,16 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     void fillPanel() {
+        if (mode.equals("h")) { panel.removeAllViews(); fillList("hist", "H", false); }
+        else if (mode.equals("b")) { panel.removeAllViews(); fillList("bm", "B", true); }
+        else fillSettings();
+    }
+
+    void fillSettings() {
         panel.removeAllViews();
+        row1("★ Bookmark halaman ini", "AB");
+        row1("Bookmark", "Mb");
+        row1("Riwayat", "Mh");
         row2("Skala UI", uis + "%", "u-", "u+");
         row2("Skala halaman", pg + "%", "p-", "p+");
         row1("Mode desktop: " + (desk ? "ON" : "OFF"), "desk");
@@ -439,7 +450,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     void tag(String t) {
-        if (tabTag(t)) return;
+        if (tabTag(t) || histTag(t)) return;
         boolean rb = false, rl = false;
         if (t.equals("u-")) { uis = Math.max(50, uis - 10); rb = true; }
         else if (t.equals("u+")) { uis = Math.min(150, uis + 10); rb = true; }
@@ -460,7 +471,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         else if (t.equals("home") && wv.getUrl() != null) home = wv.getUrl();
         else if (t.equals("cache")) wv.clearCache(true);
         else if (t.equals("cookie")) CookieManager.getInstance().removeAllCookies(null);
-        else if (t.equals("hist")) wv.clearHistory();
+        else if (t.equals("hist")) { wv.clearHistory(); sp.edit().remove("hist").apply(); }
         sp.edit().putInt("ui", uis).putInt("pg", pg).putBoolean("desk", desk)
             .putBoolean("js", js).putFloat("spd", spd).putBoolean("adb", adb).putBoolean("skip", skip).putString("home", home).apply();
         if (rb) { rebuild(); return; }
@@ -537,6 +548,104 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         refreshTabs();
     }
 
+    java.util.ArrayList<String[]> load(String k) {
+        java.util.ArrayList<String[]> r = new java.util.ArrayList<String[]>();
+        String x = sp.getString(k, "");
+        if (x.length() == 0) return r;
+        for (String ln : x.split("\n")) {
+            String[] p = ln.split("\u0001", 2);
+            if (p.length == 2) r.add(p);
+        }
+        return r;
+    }
+
+    void save(String k, java.util.ArrayList<String[]> l) {
+        StringBuilder b = new StringBuilder();
+        for (String[] e : l) b.append(e[0]).append('\u0001').append(e[1]).append('\n');
+        sp.edit().putString(k, b.toString()).apply();
+    }
+
+    String clean(String x) {
+        return x == null ? "" : x.replace('\n', ' ').replace('\u0001', ' ');
+    }
+
+    void addHist(String t, String u) {
+        if (u == null || !u.startsWith("http")) return;
+        java.util.ArrayList<String[]> l = load("hist");
+        if (!l.isEmpty() && l.get(0)[1].equals(u)) l.get(0)[0] = clean(t);
+        else l.add(0, new String[] { clean(t), u });
+        while (l.size() > 100) l.remove(l.size() - 1);
+        save("hist", l);
+    }
+
+    void fillList(String k, String pre, boolean del) {
+        java.util.ArrayList<String[]> l = load(k);
+        row1("◀ Pengaturan", "Ms");
+        if (k.equals("hist")) row1("Hapus semua riwayat", "CH");
+        if (l.isEmpty()) {
+            TextView e = new TextView(a);
+            e.setText("Kosong");
+            e.setTextColor(0xFF9AA0A6);
+            e.setTextSize(13 * us);
+            e.setPadding(dp(4), dp(10), 0, 0);
+            panel.addView(e);
+        }
+        for (int i = 0; i < l.size(); i++) {
+            String[] e = l.get(i);
+            String nm = e[0].length() > 0 ? e[0] : e[1];
+            if (nm.length() > 40) nm = nm.substring(0, 40) + "…";
+            LinearLayout r = new LinearLayout(a);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView t = pb(nm, pre + i);
+            t.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            if (del) {
+                LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(-2, -2);
+                xl.leftMargin = dp(4);
+                r.addView(pb("✕", "D" + i), xl);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            panel.addView(r, lp);
+        }
+    }
+
+    boolean histTag(String t) {
+        try {
+            if (t.equals("Mh")) { mode = "h"; fillPanel(); return true; }
+            if (t.equals("Mb")) { mode = "b"; fillPanel(); return true; }
+            if (t.equals("Ms")) { mode = "s"; fillPanel(); return true; }
+            if (t.equals("CH")) { sp.edit().remove("hist").apply(); fillPanel(); return true; }
+            if (t.equals("AB")) {
+                String u = wv.getUrl();
+                if (u != null) {
+                    java.util.ArrayList<String[]> l = load("bm");
+                    for (int i = l.size() - 1; i >= 0; i--) if (l.get(i)[1].equals(u)) l.remove(i);
+                    l.add(0, new String[] { clean(wv.getTitle()), u });
+                    save("bm", l);
+                }
+                mode = "b";
+                fillPanel();
+                return true;
+            }
+            if (t.startsWith("H") || t.startsWith("B")) {
+                java.util.ArrayList<String[]> l = load(t.startsWith("H") ? "hist" : "bm");
+                wv.loadUrl(l.get(Integer.parseInt(t.substring(1)))[1]);
+                pOpen = false;
+                sv.setVisibility(View.GONE);
+                return true;
+            }
+            if (t.startsWith("D")) {
+                java.util.ArrayList<String[]> l = load("bm");
+                l.remove(Integer.parseInt(t.substring(1)));
+                save("bm", l);
+                fillPanel();
+                return true;
+            }
+        } catch (Exception e) { log("hist error " + e); return true; }
+        return false;
+    }
+
     boolean tabTag(String t) {
         try {
             if (t.equals("+")) {
@@ -604,6 +713,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         else if (v == reload) wv.reload();
         else if (v == gear) {
             pOpen = !pOpen;
+            if (pOpen) { mode = "s"; fillPanel(); }
             sv.setVisibility(pOpen ? View.VISIBLE : View.GONE);
         }
         else if (v == mini || v == mexit) toggleMini();
