@@ -239,6 +239,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 v.evaluateJavascript("if(!window.__b){window.__b=1;var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments)};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
                 String th = android.net.Uri.parse(u).getHost();
                 if (th != null && th.endsWith("tiktok.com")) v.evaluateJavascript(TT, null);
+                if (desk) v.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=" + (128000 / pg) + "'})()", null);
             }
         });
         sg = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
