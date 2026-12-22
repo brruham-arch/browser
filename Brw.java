@@ -59,7 +59,9 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     LinearLayout findRow;
     EditText findBar;
     TextView mini, fup, fdn, fx, mdrag, mexit, mgrip;
-    LinearLayout mbar, headL, toolsL, footL;
+    LinearLayout mbar, headL, toolsL, footL, tabRow;
+    android.widget.HorizontalScrollView tabScroll;
+    java.util.ArrayList<WebView> tabs = new java.util.ArrayList<WebView>();
     String home;
 
     Brw(String u) { first = u; }
@@ -134,12 +136,13 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         return l;
     }
 
-    void makeWeb() {
+    void makeWeb(String url) {
         wv = new WebView(a);
         wv.getSettings().setDomStorageEnabled(true);
         applySettings();
         wv.setWebChromeClient(new WebChromeClient() {
             public void onProgressChanged(WebView v, int p) {
+                if (v != wv) return;
                 prog.setProgress(p);
                 prog.setVisibility(p < 100 ? View.VISIBLE : View.GONE);
             }
@@ -181,8 +184,11 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 }
             }
             public void onPageFinished(WebView v, String u) {
-                title.setText(v.getTitle());
-                if (!bar.hasFocus()) bar.setText(u);
+                if (v == wv) {
+                    title.setText(v.getTitle());
+                    if (!bar.hasFocus()) bar.setText(u);
+                }
+                refreshTabs();
                 v.evaluateJavascript("window.__rate=" + spd + ";window.__skip=" + skip + ";if(!window.__c){window.__c=1;setInterval(function(){var v=document.querySelector('video');if(!v)return;var ad=document.querySelector('.ad-showing');if(window.__skip){var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button');if(b)b.click();var c=document.querySelector('.ytp-ad-overlay-close-button');if(c)c.click();if(ad&&isFinite(v.duration)&&v.duration>0)v.currentTime=v.duration}if(window.__rate&&!ad&&v.playbackRate!=window.__rate)v.playbackRate=window.__rate},500)}", null);
                 v.evaluateJavascript("if(!window.__b){window.__b=1;var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments)};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
             }
@@ -210,7 +216,8 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 return sg.isInProgress();
             }
         });
-        wv.loadUrl(home);
+        tabs.add(wv);
+        wv.loadUrl(url);
     }
 
     void applySettings() {
@@ -278,6 +285,13 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         bl.setMargins(dp(4), dp(4), dp(8), dp(4));
         tools.addView(bar, bl);
         body.addView(tools);
+        tabScroll = new android.widget.HorizontalScrollView(a);
+        tabScroll.setBackgroundColor(0xFF16171B);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabRow = new LinearLayout(a);
+        tabRow.setGravity(Gravity.CENTER_VERTICAL);
+        tabScroll.addView(tabRow);
+        body.addView(tabScroll, new LinearLayout.LayoutParams(-1, dp(34)));
         findRow = row(0xFF16171B);
         findRow.setGravity(Gravity.CENTER_VERTICAL);
         findBar = new EditText(a);
@@ -306,7 +320,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         prog.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF8AB4F8));
         body.addView(prog, new LinearLayout.LayoutParams(-1, dp(2)));
 
-        if (wv == null) makeWeb();
+        if (wv == null) makeWeb(home);
         else ((ViewGroup) wv.getParent()).removeView(wv);
         area = new FrameLayout(a);
         area.addView(wv, new FrameLayout.LayoutParams(-1, -1));
@@ -355,6 +369,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         root.setX(px < 0 ? (sw - w) / 2 : px);
         root.setY(py < 0 ? (sh - h) / 2 : py);
         if (wv.getUrl() != null) bar.setText(wv.getUrl());
+        refreshTabs();
     }
 
     void rebuild() {
@@ -424,6 +439,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     void tag(String t) {
+        if (tabTag(t)) return;
         boolean rb = false, rl = false;
         if (t.equals("u-")) { uis = Math.max(50, uis - 10); rb = true; }
         else if (t.equals("u+")) { uis = Math.min(150, uis + 10); rb = true; }
@@ -475,6 +491,77 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         fr.setLayoutParams(p);
     }
 
+    TextView chip(String s, String tag, int color) {
+        TextView c = new TextView(a);
+        c.setText(s);
+        c.setTextSize(12 * us);
+        c.setTextColor(color);
+        c.setGravity(Gravity.CENTER);
+        c.setTag(tag);
+        c.setOnClickListener(this);
+        return c;
+    }
+
+    void refreshTabs() {
+        if (tabRow == null) return;
+        tabRow.removeAllViews();
+        for (int i = 0; i < tabs.size(); i++) {
+            WebView t = tabs.get(i);
+            String s = t.getTitle();
+            if (s == null || s.length() == 0) s = "Tab " + (i + 1);
+            if (s.length() > 14) s = s.substring(0, 14) + "…";
+            LinearLayout w1 = new LinearLayout(a);
+            w1.setBackground(rr(t == wv ? 0xFF3C4A66 : 0xFF2A2B31, 8));
+            TextView c = chip(s, "t" + i, t == wv ? Color.WHITE : 0xFF9AA0A6);
+            c.setPadding(dp(10), 0, dp(4), 0);
+            w1.addView(c, new LinearLayout.LayoutParams(-2, dp(28)));
+            w1.addView(chip("✕", "x" + i, 0xFF9AA0A6), new LinearLayout.LayoutParams(dp(26), dp(28)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.setMargins(dp(3), dp(3), 0, dp(3));
+            tabRow.addView(w1, lp);
+        }
+        TextView p = chip("+", "+", Color.WHITE);
+        p.setTextSize(18 * us);
+        tabRow.addView(p, new LinearLayout.LayoutParams(dp(36), dp(28)));
+    }
+
+    void show(WebView n) {
+        if (n != wv) {
+            area.removeView(wv);
+            wv = n;
+            area.addView(n, 0, new FrameLayout.LayoutParams(-1, -1));
+        }
+        bar.setText(n.getUrl() == null ? "" : n.getUrl());
+        title.setText(n.getTitle() == null ? "Tab baru" : n.getTitle());
+        prog.setVisibility(View.GONE);
+        refreshTabs();
+    }
+
+    boolean tabTag(String t) {
+        try {
+            if (t.equals("+")) {
+                if (tabs.size() < 8) {
+                    area.removeView(wv);
+                    makeWeb(home);
+                    area.addView(wv, 0, new FrameLayout.LayoutParams(-1, -1));
+                    show(wv);
+                }
+                return true;
+            }
+            if (t.startsWith("t")) { show(tabs.get(Integer.parseInt(t.substring(1)))); return true; }
+            if (t.startsWith("x")) {
+                int i = Integer.parseInt(t.substring(1));
+                if (tabs.size() == 1) { wv.loadUrl(home); return true; }
+                WebView r = tabs.remove(i);
+                if (r == wv) show(tabs.get(Math.min(i, tabs.size() - 1)));
+                else refreshTabs();
+                r.destroy();
+                return true;
+            }
+        } catch (Exception e) { log("tab error " + e); return true; }
+        return false;
+    }
+
     void vars() {
         wv.evaluateJavascript("window.__rate=" + spd + ";window.__skip=" + skip, null);
     }
@@ -488,6 +575,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         headL.setVisibility(vis);
         toolsL.setVisibility(vis);
         footL.setVisibility(vis);
+        tabScroll.setVisibility(vis);
         if (isMini) {
             findRow.setVisibility(View.GONE);
             sv.setVisibility(View.GONE);
