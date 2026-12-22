@@ -97,6 +97,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     boolean isMin, isMax, isMini, desk, js = true, pOpen, adb = true, skip = true;
     float spd = 1f;
     String mode = "s";
+    int fz;
     java.util.HashSet<WebView> dm = new java.util.HashSet<WebView>();
     String lnk, img;
     int alpha = 100;
@@ -254,7 +255,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 v.evaluateJavascript("if(!window.__b){window.__b=1;var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments)};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
                 String th = android.net.Uri.parse(u).getHost();
                 if (th != null && th.endsWith("tiktok.com")) v.evaluateJavascript(TT, null);
-                if (dm.contains(v)) v.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=" + (128000 / pg) + "'})()", null);
+                if (dm.contains(v)) v.evaluateJavascript(vp(), null);
             }
         });
         sg = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -858,6 +859,19 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         return false;
     }
 
+    String vp() {
+        return "(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=" + (128000 / pg + fz) + "'})()";
+    }
+
+    void refit() {
+        if (wv == null || !dm.contains(wv)) return;
+        fz ^= 1;
+        final WebView x = wv;
+        x.postDelayed(new Runnable() {
+            public void run() { x.evaluateJavascript(vp(), null); }
+        }, 350);
+    }
+
     void saveTabs() {
         StringBuilder b = new StringBuilder();
         int act = 0, n = 0;
@@ -933,6 +947,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         p.width = nw;
         p.height = nh;
         root.setLayoutParams(p);
+        refit();
     }
 
     public void onClick(View v) {
