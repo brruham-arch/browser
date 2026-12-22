@@ -58,7 +58,8 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     float spd = 1f;
     LinearLayout findRow;
     EditText findBar;
-    TextView mini, fup, fdn, fx;
+    TextView mini, fup, fdn, fx, mdrag, mexit, mgrip;
+    LinearLayout mbar, headL, toolsL, footL;
     String home;
 
     Brw(String u) { first = u; }
@@ -234,7 +235,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         root.setClipToOutline(true);
         root.setClickable(true);
 
-        LinearLayout head = row(0xFF16171B);
+        LinearLayout head = headL = row(0xFF16171B);
         title = new TextView(a);
         title.setText("Browser");
         title.setTextColor(Color.WHITE);
@@ -253,7 +254,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
 
         body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout tools = row(0xFF1E1F24);
+        LinearLayout tools = toolsL = row(0xFF1E1F24);
         back = btn(tools, "◀");
         fwd = btn(tools, "▶");
         reload = btn(tools, "⟳");
@@ -317,10 +318,29 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         sv.addView(panel);
         sv.setVisibility(pOpen ? View.VISIBLE : View.GONE);
         area.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        mbar = new LinearLayout(a);
+        mbar.setBackground(rr(0x99000000, 10));
+        mdrag = btn(mbar, "✥");
+        mdrag.setOnTouchListener(this);
+        mexit = btn(mbar, "◱");
+        FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        ml.setMargins(0, dp(4), dp(4), 0);
+        mbar.setVisibility(View.GONE);
+        area.addView(mbar, ml);
+        mgrip = new TextView(a);
+        mgrip.setText("◢");
+        mgrip.setTextColor(0xCCFFFFFF);
+        mgrip.setGravity(Gravity.CENTER);
+        mgrip.setBackground(rr(0x99000000, 10));
+        mgrip.setOnTouchListener(this);
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(dp(36), dp(28), Gravity.BOTTOM | Gravity.END);
+        gl.setMargins(0, 0, dp(4), dp(4));
+        mgrip.setVisibility(View.GONE);
+        area.addView(mgrip, gl);
         fillPanel();
         body.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout foot = row(0xFF16171B);
+        LinearLayout foot = footL = row(0xFF16171B);
         foot.setGravity(Gravity.END);
         grip = new TextView(a);
         grip.setText("◢");
@@ -459,14 +479,26 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         wv.evaluateJavascript("window.__rate=" + spd + ";window.__skip=" + skip, null);
     }
 
+    boolean mv(View v) { return v == title || v == mdrag; }
+
     void toggleMini() {
         if (isMax || isMin) return;
         isMini = !isMini;
-        root.setPivotX(0);
-        root.setPivotY(0);
-        float z = isMini ? 0.45f : 1f;
-        root.setScaleX(z);
-        root.setScaleY(z);
+        int vis = isMini ? View.GONE : View.VISIBLE;
+        headL.setVisibility(vis);
+        toolsL.setVisibility(vis);
+        footL.setVisibility(vis);
+        if (isMini) {
+            findRow.setVisibility(View.GONE);
+            sv.setVisibility(View.GONE);
+            pOpen = false;
+        }
+        int ov = isMini ? View.VISIBLE : View.GONE;
+        mbar.setVisibility(ov);
+        mgrip.setVisibility(ov);
+        String on = "(function(){var e=document.getElementById('movie_player')||document.querySelector('video');if(!e)return;e.classList.add('__mp');var s=document.getElementById('__mini');if(!s){s=document.createElement('style');s.id='__mini';document.head.appendChild(s)}s.textContent='.__mp{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important}.__mp video{width:100vw!important;height:100vh!important;left:0!important;top:0!important;object-fit:contain!important}html,body{overflow:hidden!important}';window.dispatchEvent(new Event('resize'))})()";
+        String off = "(function(){var e=document.querySelector('.__mp');if(e)e.classList.remove('__mp');var s=document.getElementById('__mini');if(s)s.remove();window.dispatchEvent(new Event('resize'))})()";
+        wv.evaluateJavascript(isMini ? on : off, null);
     }
 
     void size(int nw, int nh) {
@@ -486,7 +518,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             pOpen = !pOpen;
             sv.setVisibility(pOpen ? View.VISIBLE : View.GONE);
         }
-        else if (v == mini) toggleMini();
+        else if (v == mini || v == mexit) toggleMini();
         else if (v == fup) wv.findNext(false);
         else if (v == fdn) wv.findNext(true);
         else if (v == fx) {
@@ -508,13 +540,13 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     public boolean onTouch(View v, MotionEvent e) {
-        if (isMax || (isMini && v == grip)) return true;
+        if (isMax) return true;
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
-            dx = e.getRawX() - (v == title ? root.getX() : w);
-            dy = e.getRawY() - (v == title ? root.getY() : h);
+            dx = e.getRawX() - (mv(v) ? root.getX() : w);
+            dy = e.getRawY() - (mv(v) ? root.getY() : h);
         } else if (act == MotionEvent.ACTION_MOVE) {
-            if (v == title) {
+            if (mv(v)) {
                 root.setX(Math.max(0, Math.min(sw - dp(80), e.getRawX() - dx)));
                 root.setY(Math.max(0, Math.min(sh - dp(32), e.getRawY() - dy)));
             } else {
@@ -522,7 +554,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 h = Math.max(dp(160), Math.min(sh, (int) (e.getRawY() - dy)));
                 frame(w, h);
             }
-        } else if (act == MotionEvent.ACTION_UP && v == grip) {
+        } else if (act == MotionEvent.ACTION_UP && (v == grip || v == mgrip)) {
             if (fr != null) fr.setVisibility(View.GONE);
             size(w, h);
         }
