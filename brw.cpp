@@ -6,8 +6,14 @@
 #include <string.h>
 #include <android/log.h>
 
-#define LOGF "/data/data/com.nezukosamp.game/brw.log"
+static char LOGF[256] = "";
 static void L(const char* fmt, ...) {
+    if (!LOGF[0]) {
+        char pk[128] = "";
+        FILE* c = fopen("/proc/self/cmdline", "r");
+        if (c) { size_t n = fread(pk, 1, sizeof pk - 1, c); pk[n] = 0; fclose(c); }
+        snprintf(LOGF, sizeof LOGF, "/data/data/%s/brw.log", pk);
+    }
     char t[300];
     va_list ap; va_start(ap, fmt);
     vsnprintf(t, sizeof t, fmt, ap);
@@ -24,15 +30,26 @@ static JNIEnv* getEnv() {
     if (!gvm) {
         typedef jint (*Fn)(JavaVM**, jsize, jsize*);
         Fn f = (Fn)dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs");
-        if (!f) { void* h = dlopen("libnativehelper.so", RTLD_NOW); if (h) f = (Fn)dlsym(h, "JNI_GetCreatedJavaVMs"); }
-        if (!f) { L("sym GetCreatedJavaVMs tidak ada"); return 0; }
+        L("default sym=%p", (void*)f);
+        const char* libs[] = {"libnativehelper.so", "libart.so", "libandroid_runtime.so", 0};
+        for (int i = 0; !f && libs[i]; i++) {
+            void* h = dlopen(libs[i], RTLD_NOW);
+            if (!h) { L("%s dlopen gagal", libs[i]); continue; }
+            f = (Fn)dlsym(h, "JNI_GetCreatedJavaVMs");
+            L("%s sym=%p", libs[i], (void*)f);
+        }
+        if (!f) { L("GetCreatedJavaVMs tidak ketemu"); return 0; }
         jsize n = 0;
-        f(&gvm, 1, &n);
-        if (n < 1) { gvm = 0; L("vm tidak ada"); return 0; }
+        jint rc = f(&gvm, 1, &n);
+        L("GetCreatedJavaVMs rc=%d n=%d", (int)rc, (int)n);
+        if (n < 1) { gvm = 0; return 0; }
     }
     JNIEnv* env = 0;
-    if (gvm->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK) {
-        if (gvm->AttachCurrentThread(&env, nullptr) != JNI_OK) return 0;
+    jint g = gvm->GetEnv((void**)&env, JNI_VERSION_1_6);
+    if (g != JNI_OK) {
+        jint r = gvm->AttachCurrentThread(&env, nullptr);
+        L("Attach=%d", (int)r);
+        if (r != JNI_OK) return 0;
     }
     return env;
 }
