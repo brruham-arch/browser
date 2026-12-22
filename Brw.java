@@ -36,6 +36,21 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     static final String[] ADS = {"doubleclick.net", "googlesyndication.com", "googleadservices.com",
         "adservice.google", "adsystem.com", "adnxs.com", "taboola.com", "outbrain.com",
         "popads", "popcash", "propellerads", "exoclick"};
+    static final String TT = "(function(){if(window.__tt)return;window.__tt=1;"
+        + "var RB=/nanti saja|not now|maybe later|tidak sekarang|lain kali/i;"
+        + "var RP=/pengalaman lebih lengkap|full experience|buka aplikasi|open app|get the app|dapatkan aplikasi/i;"
+        + "var busy=0;"
+        + "function scan(){busy=0;"
+        + "var ds=document.querySelectorAll('[role=dialog],[class*=Modal],[class*=modal],[class*=Popup],[class*=popup],[class*=Banner],[class*=banner]');"
+        + "for(var i=0;i<ds.length;i++){var d=ds[i];var t=d.innerText||'';"
+        + "if(t.length>600||!RP.test(t))continue;"
+        + "var bs=d.querySelectorAll('button,a,div[role=button],span');var done=0;"
+        + "for(var j=0;j<bs.length;j++){var x=(bs[j].innerText||'').trim();if(x.length<30&&RB.test(x)){bs[j].click();done=1;break}}"
+        + "if(!done){var c=d.querySelector('[aria-label*=lose],[aria-label*=utup],[class*=lose]');if(c){c.click();done=1}}"
+        + "if(!done)d.style.display='none';"
+        + "document.body.style.overflow='';}}"
+        + "new MutationObserver(function(){if(!busy){busy=1;setTimeout(scan,300)}}).observe(document.documentElement,{childList:true,subtree:true});"
+        + "scan();})()";
     static Brw ui;
     static String pkg = "";
     final String first;
@@ -202,6 +217,8 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 refreshTabs();
                 v.evaluateJavascript("window.__rate=" + spd + ";window.__skip=" + skip + ";if(!window.__c){window.__c=1;setInterval(function(){var v=document.querySelector('video');if(!v)return;var ad=document.querySelector('.ad-showing');if(window.__skip){var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button');if(b)b.click();var c=document.querySelector('.ytp-ad-overlay-close-button');if(c)c.click();if(ad&&isFinite(v.duration)&&v.duration>0)v.currentTime=v.duration}if(window.__rate&&!ad&&v.playbackRate!=window.__rate)v.playbackRate=window.__rate},500)}", null);
                 v.evaluateJavascript("if(!window.__b){window.__b=1;var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments)};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
+                String th = android.net.Uri.parse(u).getHost();
+                if (th != null && th.endsWith("tiktok.com")) v.evaluateJavascript(TT, null);
             }
         });
         sg = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
