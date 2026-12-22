@@ -57,6 +57,9 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     boolean isMin, isMax, isMini, desk, js = true, pOpen, adb = true, skip = true;
     float spd = 1f;
     String mode = "s";
+    int alpha = 100;
+    boolean nextPriv;
+    java.util.HashSet<WebView> priv = new java.util.HashSet<WebView>();
     LinearLayout findRow;
     EditText findBar;
     TextView mini, fup, fdn, fx, mdrag, mexit, mgrip;
@@ -96,6 +99,11 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             if (a == null) { log("activity tidak ada"); return; }
             sp = a.getSharedPreferences("brw", 0);
             uis = sp.getInt("ui", 100);
+            alpha = sp.getInt("alpha", 100);
+            w = sp.getInt("w", 0);
+            h = sp.getInt("h", 0);
+            px = sp.getFloat("px", -1);
+            py = sp.getFloat("py", -1);
             pg = sp.getInt("pg", 100);
             desk = sp.getBoolean("desk", false);
             js = sp.getBoolean("js", true);
@@ -185,7 +193,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 }
             }
             public void onPageFinished(WebView v, String u) {
-                addHist(v.getTitle(), u);
+                if (!priv.contains(v)) addHist(v.getTitle(), u);
                 if (v == wv) {
                     title.setText(v.getTitle());
                     if (!bar.hasFocus()) bar.setText(u);
@@ -218,6 +226,12 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 return sg.isInProgress();
             }
         });
+        if (nextPriv) {
+            priv.add(wv);
+            nextPriv = false;
+            wv.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
+            wv.getSettings().setSaveFormData(false);
+        }
         tabs.add(wv);
         wv.loadUrl(url);
     }
@@ -236,7 +250,12 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         sw = a.getResources().getDisplayMetrics().widthPixels;
         sh = a.getResources().getDisplayMetrics().heightPixels;
         us = uis / 100f;
-        if (w == 0) { w = sw * 7 / 10; h = sh * 7 / 10; }
+        if (w == 0 || h == 0) { w = sw * 7 / 10; h = sh * 7 / 10; }
+        else {
+            w = Math.min(w, sw);
+            h = Math.min(h, sh);
+            if (px > sw - dp(80) || py > sh - dp(32)) { px = -1; py = -1; }
+        }
 
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -322,7 +341,12 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         prog.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF8AB4F8));
         body.addView(prog, new LinearLayout.LayoutParams(-1, dp(2)));
 
-        if (wv == null) makeWeb(home);
+        if (wv == null) {
+            String[] us0 = sp.getString("tabs", "").split("\n");
+            for (String x : us0) if (x.startsWith("http") && tabs.size() < 8) makeWeb(x);
+            if (tabs.isEmpty()) makeWeb(home);
+            wv = tabs.get(Math.min(sp.getInt("tabact", 0), tabs.size() - 1));
+        }
         else ((ViewGroup) wv.getParent()).removeView(wv);
         area = new FrameLayout(a);
         area.addView(wv, new FrameLayout.LayoutParams(-1, -1));
@@ -370,6 +394,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         a.addContentView(root, new FrameLayout.LayoutParams(w, h, Gravity.TOP | Gravity.LEFT));
         root.setX(px < 0 ? (sw - w) / 2 : px);
         root.setY(py < 0 ? (sh - h) / 2 : py);
+        root.setAlpha(alpha / 100f);
         if (wv.getUrl() != null) bar.setText(wv.getUrl());
         refreshTabs();
     }
@@ -435,6 +460,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         row1("★ Bookmark halaman ini", "AB");
         row1("Bookmark", "Mb");
         row1("Riwayat", "Mh");
+        alphaBar();
         row2("Skala UI", uis + "%", "u-", "u+");
         row2("Skala halaman", pg + "%", "p-", "p+");
         row1("Mode desktop: " + (desk ? "ON" : "OFF"), "desk");
@@ -515,12 +541,14 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
 
     void refreshTabs() {
         if (tabRow == null) return;
+        saveTabs();
         tabRow.removeAllViews();
         for (int i = 0; i < tabs.size(); i++) {
             WebView t = tabs.get(i);
             String s = t.getTitle();
             if (s == null || s.length() == 0) s = "Tab " + (i + 1);
             if (s.length() > 14) s = s.substring(0, 14) + "…";
+            if (priv.contains(t)) s = "🕶 " + s;
             LinearLayout w1 = new LinearLayout(a);
             w1.setBackground(rr(t == wv ? 0xFF3C4A66 : 0xFF2A2B31, 8));
             TextView c = chip(s, "t" + i, t == wv ? Color.WHITE : 0xFF9AA0A6);
@@ -534,6 +562,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         TextView p = chip("+", "+", Color.WHITE);
         p.setTextSize(18 * us);
         tabRow.addView(p, new LinearLayout.LayoutParams(dp(36), dp(28)));
+        tabRow.addView(chip("🕶", "+p", Color.WHITE), new LinearLayout.LayoutParams(dp(36), dp(28)));
     }
 
     void show(WebView n) {
@@ -648,10 +677,11 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
 
     boolean tabTag(String t) {
         try {
-            if (t.equals("+")) {
+            if (t.equals("+") || t.equals("+p")) {
                 if (tabs.size() < 8) {
+                    nextPriv = t.equals("+p");
                     area.removeView(wv);
-                    makeWeb(home);
+                    makeWeb(nextPriv ? "https://www.google.com" : home);
                     area.addView(wv, 0, new FrameLayout.LayoutParams(-1, -1));
                     show(wv);
                 }
@@ -664,11 +694,55 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 WebView r = tabs.remove(i);
                 if (r == wv) show(tabs.get(Math.min(i, tabs.size() - 1)));
                 else refreshTabs();
+                if (priv.remove(r)) { r.clearCache(true); r.clearHistory(); r.clearFormData(); }
                 r.destroy();
                 return true;
             }
         } catch (Exception e) { log("tab error " + e); return true; }
         return false;
+    }
+
+    void saveTabs() {
+        StringBuilder b = new StringBuilder();
+        int act = 0, n = 0;
+        for (WebView t : tabs) {
+            if (priv.contains(t)) continue;
+            String u = t.getUrl();
+            if (u == null) return;
+            if (t == wv) act = n;
+            b.append(u).append('\n');
+            n++;
+        }
+        sp.edit().putString("tabs", b.toString()).putInt("tabact", act).apply();
+    }
+
+    void saveGeo() {
+        sp.edit().putInt("w", w).putInt("h", h).putFloat("px", root.getX()).putFloat("py", root.getY()).apply();
+    }
+
+    void alphaBar() {
+        final TextView l = new TextView(a);
+        l.setText("Transparansi jendela: " + alpha + "%");
+        l.setTextColor(Color.WHITE);
+        l.setTextSize(13 * us);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        panel.addView(l, lp);
+        android.widget.SeekBar sb = new android.widget.SeekBar(a);
+        sb.setMax(70);
+        sb.setProgress(alpha - 30);
+        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar x, int p, boolean u) {
+                alpha = p + 30;
+                root.setAlpha(alpha / 100f);
+                l.setText("Transparansi jendela: " + alpha + "%");
+            }
+            public void onStartTrackingTouch(android.widget.SeekBar x) {}
+            public void onStopTrackingTouch(android.widget.SeekBar x) {
+                sp.edit().putInt("alpha", alpha).apply();
+            }
+        });
+        panel.addView(sb, new LinearLayout.LayoutParams(-1, -2));
     }
 
     void vars() {
@@ -740,6 +814,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     public boolean onTouch(View v, MotionEvent e) {
         if (isMax) return true;
         int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_UP) saveGeo();
         if (act == MotionEvent.ACTION_DOWN) {
             dx = e.getRawX() - (mv(v) ? root.getX() : w);
             dy = e.getRawY() - (mv(v) ? root.getY() : h);
