@@ -60,6 +60,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         + "if(!done)d.style.display='none';"
         + "document.body.style.overflow='';}}"
         + "new MutationObserver(function(){if(!busy){busy=1;setTimeout(scan,300)}}).observe(document.documentElement,{childList:true,subtree:true});"
+        + "setInterval(function(){var vs=document.querySelectorAll('video');for(var i=0;i<vs.length;i++){if(vs[i].muted){vs[i].muted=false;vs[i].volume=1}}},800);"
         + "scan();})()";
     static boolean isAppLink(String u) {
         if (u == null) return false;
@@ -68,6 +69,11 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         if (h == null) return false;
         if (h.endsWith("onelink.me") || h.startsWith("snssdk") || h.endsWith("apps.apple.com") || h.endsWith("itunes.apple.com")) return true;
         return h.equals("play.google.com") && u.contains("/store");
+    }
+
+    static boolean isTT(String u) {
+        String h = u == null ? null : android.net.Uri.parse(u).getHost();
+        return h != null && h.endsWith("tiktok.com");
     }
 
     static Brw ui;
@@ -91,6 +97,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     boolean isMin, isMax, isMini, desk, js = true, pOpen, adb = true, skip = true;
     float spd = 1f;
     String mode = "s";
+    java.util.HashSet<WebView> dm = new java.util.HashSet<WebView>();
     String lnk, img;
     int alpha = 100;
     boolean nextPriv;
@@ -133,7 +140,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             a = activity();
             if (a == null) { log("activity tidak ada"); return; }
             sp = a.getSharedPreferences("brw", 0);
-            uis = sp.getInt("ui", 100);
+            uis = sp.getInt("ui", 60);
             alpha = sp.getInt("alpha", 100);
             w = sp.getInt("w", 0);
             h = sp.getInt("h", 0);
@@ -221,6 +228,14 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             }
             public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
                 if (isAppLink(u)) { v.stopLoading(); if (v.canGoBack()) v.goBack(); return; }
+                v.getSettings().setMediaPlaybackRequiresUserGesture(!isTT(u));
+                boolean want = desk || isTT(u);
+                if (want != dm.contains(v)) {
+                    setDesk(v, want);
+                    v.stopLoading();
+                    v.loadUrl(u);
+                    return;
+                }
                 pz = 1;
                 if (u.startsWith("https://m.youtube.com") && !u.contains("app=desktop")) {
                     v.stopLoading();
@@ -239,7 +254,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
                 v.evaluateJavascript("if(!window.__b){window.__b=1;var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments)};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
                 String th = android.net.Uri.parse(u).getHost();
                 if (th != null && th.endsWith("tiktok.com")) v.evaluateJavascript(TT, null);
-                if (desk) v.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=" + (128000 / pg) + "'})()", null);
+                if (dm.contains(v)) v.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=" + (128000 / pg) + "'})()", null);
             }
         });
         sg = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -297,13 +312,18 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         wv.loadUrl(url);
     }
 
+    void setDesk(WebView x, boolean d) {
+        WebSettings st = x.getSettings();
+        st.setUserAgentString(d ? DESK : null);
+        st.setUseWideViewPort(d);
+        st.setLoadWithOverviewMode(d);
+        x.setInitialScale(pg == 100 ? 0 : pg);
+        if (d) dm.add(x); else dm.remove(x);
+    }
+
     void applySettings() {
-        WebSettings s = wv.getSettings();
-        s.setJavaScriptEnabled(js);
-        s.setUserAgentString(desk ? DESK : null);
-        s.setUseWideViewPort(desk);
-        s.setLoadWithOverviewMode(desk);
-        wv.setInitialScale(pg == 100 ? 0 : pg);
+        wv.getSettings().setJavaScriptEnabled(js);
+        setDesk(wv, desk);
     }
 
     void build() {
