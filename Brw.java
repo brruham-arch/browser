@@ -57,6 +57,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     boolean isMin, isMax, isMini, desk, js = true, pOpen, adb = true, skip = true;
     float spd = 1f;
     String mode = "s";
+    String lnk, img;
     int alpha = 100;
     boolean nextPriv;
     java.util.HashSet<WebView> priv = new java.util.HashSet<WebView>();
@@ -224,6 +225,28 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             public boolean onTouch(View v, MotionEvent e) {
                 sg.onTouchEvent(e);
                 return sg.isInProgress();
+            }
+        });
+        wv.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                if (isMini) return false;
+                WebView.HitTestResult r = ((WebView) v).getHitTestResult();
+                int ty = r.getType();
+                String ex = r.getExtra();
+                if (ex == null) return false;
+                if (ty == WebView.HitTestResult.SRC_ANCHOR_TYPE) { lnk = ex; img = null; }
+                else if (ty == WebView.HitTestResult.IMAGE_TYPE || ty == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) { img = ex; lnk = null; }
+                else return false;
+                mode = "l";
+                pOpen = true;
+                sv.setVisibility(View.VISIBLE);
+                fillPanel();
+                return true;
+            }
+        });
+        wv.setDownloadListener(new android.webkit.DownloadListener() {
+            public void onDownloadStart(String url, String ua, String cd, String mime, long len) {
+                dl(url, ua, cd, mime);
             }
         });
         if (nextPriv) {
@@ -452,6 +475,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     void fillPanel() {
         if (mode.equals("h")) { panel.removeAllViews(); fillList("hist", "H", false); }
         else if (mode.equals("b")) { panel.removeAllViews(); fillList("bm", "B", true); }
+        else if (mode.equals("l")) fillLink();
         else fillSettings();
     }
 
@@ -476,7 +500,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     void tag(String t) {
-        if (tabTag(t) || histTag(t)) return;
+        if (tabTag(t) || histTag(t) || linkTag(t)) return;
         boolean rb = false, rl = false;
         if (t.equals("u-")) { uis = Math.max(50, uis - 10); rb = true; }
         else if (t.equals("u+")) { uis = Math.min(150, uis + 10); rb = true; }
@@ -673,6 +697,80 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             }
         } catch (Exception e) { log("hist error " + e); return true; }
         return false;
+    }
+
+    void toast(String x) {
+        android.widget.Toast.makeText(a, x, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    void dl(String url, String ua, String cd, String mime) {
+        try {
+            if (url == null || !url.startsWith("http")) { toast("Jenis unduhan ini belum didukung"); return; }
+            String name = android.webkit.URLUtil.guessFileName(url, cd, mime);
+            android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(android.net.Uri.parse(url));
+            String ck = CookieManager.getInstance().getCookie(url);
+            if (ck != null) r.addRequestHeader("Cookie", ck);
+            if (ua != null) r.addRequestHeader("User-Agent", ua);
+            if (mime != null && mime.length() > 0) r.setMimeType(mime);
+            r.setTitle(name);
+            r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name);
+            ((android.app.DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+            toast("Mengunduh: " + name);
+        } catch (Throwable t) {
+            log("unduh error " + t);
+            toast("Gagal unduh: " + t.getMessage());
+        }
+    }
+
+    void openTab(String u, boolean pv) {
+        if (tabs.size() >= 8) { toast("Maksimal 8 tab"); return; }
+        nextPriv = pv;
+        area.removeView(wv);
+        makeWeb(u);
+        area.addView(wv, 0, new FrameLayout.LayoutParams(-1, -1));
+        show(wv);
+    }
+
+    void fillLink() {
+        panel.removeAllViews();
+        String u = lnk != null ? lnk : img;
+        TextView e = new TextView(a);
+        e.setText(u.length() > 60 ? u.substring(0, 60) + "…" : u);
+        e.setTextColor(0xFF9AA0A6);
+        e.setTextSize(12 * us);
+        panel.addView(e);
+        if (lnk != null) {
+            row1("Buka di tab baru", "Lt");
+            row1("Buka di tab privat", "Lp");
+            row1("Salin link", "Lc");
+            row1("Unduh link", "Ld");
+        } else {
+            row1("Buka gambar di tab baru", "It");
+            row1("Salin URL gambar", "Ic");
+            row1("Unduh gambar", "Id");
+        }
+        row1("Tutup", "Lx");
+    }
+
+    boolean linkTag(String t) {
+        if (t.length() != 2 || (t.charAt(0) != 'L' && t.charAt(0) != 'I')) return false;
+        String u = t.charAt(0) == 'L' ? lnk : img;
+        char c = t.charAt(1);
+        if (u != null) {
+            if (c == 't') openTab(u, false);
+            else if (c == 'p') openTab(u, true);
+            else if (c == 'c') {
+                ((android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE))
+                    .setPrimaryClip(android.content.ClipData.newPlainText("url", u));
+                toast("Tersalin");
+            }
+            else if (c == 'd') dl(u, null, null, null);
+        }
+        pOpen = false;
+        mode = "s";
+        sv.setVisibility(View.GONE);
+        return true;
     }
 
     boolean tabTag(String t) {
