@@ -33,6 +33,9 @@ import java.util.Map;
 
 public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener, TextView.OnEditorActionListener {
     static final String DESK = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+    static final String[] ADS = {"doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "adservice.google", "adsystem.com", "adnxs.com", "taboola.com", "outbrain.com",
+        "popads", "popcash", "propellerads", "exoclick"};
     static Brw ui;
     static String pkg = "";
     final String first;
@@ -51,7 +54,11 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     View fr;
     float d, dx, dy, oldX, oldY, px = -1, py = -1, us = 1;
     int w, h, sw, sh, pg = 100, uis = 100;
-    boolean isMin, isMax, desk, js = true, pOpen;
+    boolean isMin, isMax, isMini, desk, js = true, pOpen, adb = true, skip = true;
+    float spd = 1f;
+    LinearLayout findRow;
+    EditText findBar;
+    TextView mini, fup, fdn, fx;
     String home;
 
     Brw(String u) { first = u; }
@@ -88,6 +95,9 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             pg = sp.getInt("pg", 100);
             desk = sp.getBoolean("desk", false);
             js = sp.getBoolean("js", true);
+            spd = sp.getFloat("spd", 1f);
+            adb = sp.getBoolean("adb", true);
+            skip = sp.getBoolean("skip", true);
             home = sp.getString("home", first);
             build();
             ui = this;
@@ -149,6 +159,15 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             }
         });
         wv.setWebViewClient(new WebViewClient() {
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest r) {
+                if (adb) {
+                    String u = r.getUrl().toString();
+                    for (String h : ADS) {
+                        if (u.contains(h)) return new android.webkit.WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
+                    }
+                }
+                return null;
+            }
             public boolean shouldOverrideUrlLoading(WebView v, String u) {
                 return !u.startsWith("http");
             }
@@ -163,6 +182,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             public void onPageFinished(WebView v, String u) {
                 title.setText(v.getTitle());
                 if (!bar.hasFocus()) bar.setText(u);
+                v.evaluateJavascript("window.__rate=" + spd + ";window.__skip=" + skip + ";if(!window.__c){window.__c=1;setInterval(function(){var v=document.querySelector('video');if(!v)return;var ad=document.querySelector('.ad-showing');if(window.__skip){var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button');if(b)b.click();var c=document.querySelector('.ytp-ad-overlay-close-button');if(c)c.click();if(ad&&isFinite(v.duration)&&v.duration>0)v.currentTime=v.duration}if(window.__rate&&!ad&&v.playbackRate!=window.__rate)v.playbackRate=window.__rate},500)}", null);
                 v.evaluateJavascript("if(!window.__b){window.__b=1;var p=HTMLMediaElement.prototype.pause;HTMLMediaElement.prototype.pause=function(){if(Date.now()-(window.__t||0)<1500)return p.apply(this,arguments)};['touchstart','touchend','click'].forEach(function(n){window.addEventListener(n,function(){window.__t=Date.now()},true)})}", null);
             }
         });
@@ -224,6 +244,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         title.setPadding(dp(10), 0, 0, 0);
         title.setOnTouchListener(this);
         head.addView(title, new LinearLayout.LayoutParams(0, dp(32), 1));
+        mini = btn(head, "◱");
         min = btn(head, "—");
         max = btn(head, "□");
         close = btn(head, "✕");
@@ -256,6 +277,28 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         bl.setMargins(dp(4), dp(4), dp(8), dp(4));
         tools.addView(bar, bl);
         body.addView(tools);
+        findRow = row(0xFF16171B);
+        findRow.setGravity(Gravity.CENTER_VERTICAL);
+        findBar = new EditText(a);
+        findBar.setSingleLine(true);
+        findBar.setTextSize(13 * us);
+        findBar.setTextColor(Color.WHITE);
+        findBar.setHintTextColor(Color.GRAY);
+        findBar.setHint("Cari di halaman");
+        findBar.setBackground(rr(0xFF33353B, 18));
+        findBar.setPadding(dp(14), 0, dp(14), 0);
+        findBar.setGravity(Gravity.CENTER_VERTICAL);
+        findBar.setIncludeFontPadding(false);
+        findBar.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        findBar.setOnEditorActionListener(this);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(0, dp(30), 1);
+        fl.setMargins(dp(6), dp(3), dp(6), dp(3));
+        findRow.addView(findBar, fl);
+        fup = btn(findRow, "▲");
+        fdn = btn(findRow, "▼");
+        fx = btn(findRow, "✕");
+        findRow.setVisibility(View.GONE);
+        body.addView(findRow);
         prog = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
         prog.setMax(100);
         prog.setVisibility(View.GONE);
@@ -299,6 +342,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         py = root.getY();
         isMin = false;
         isMax = false;
+        isMini = false;
         ((ViewGroup) root.getParent()).removeView(root);
         build();
     }
@@ -349,6 +393,10 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         row2("Skala halaman", pg + "%", "p-", "p+");
         row1("Mode desktop: " + (desk ? "ON" : "OFF"), "desk");
         row1("JavaScript: " + (js ? "ON" : "OFF"), "js");
+        row2("Kecepatan video", (Math.round(spd * 100) / 100f) + "x", "s-", "s+");
+        row1("Skip iklan otomatis: " + (skip ? "ON" : "OFF"), "skip");
+        row1("Blokir iklan: " + (adb ? "ON" : "OFF"), "adb");
+        row1("Cari di halaman", "find");
         row1("Jadikan halaman ini beranda", "home");
         row1("Hapus cache", "cache");
         row1("Hapus cookie", "cookie");
@@ -363,12 +411,22 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         else if (t.equals("p+")) { pg = Math.min(200, pg + 10); rl = true; }
         else if (t.equals("desk")) { desk = !desk; rl = true; }
         else if (t.equals("js")) { js = !js; rl = true; }
+        else if (t.equals("s-")) { spd = Math.max(0.5f, Math.round((spd - 0.25f) * 4) / 4f); vars(); }
+        else if (t.equals("s+")) { spd = Math.min(2f, Math.round((spd + 0.25f) * 4) / 4f); vars(); }
+        else if (t.equals("skip")) { skip = !skip; vars(); }
+        else if (t.equals("adb")) { adb = !adb; rl = true; }
+        else if (t.equals("find")) {
+            findRow.setVisibility(View.VISIBLE);
+            pOpen = false;
+            sv.setVisibility(View.GONE);
+            findBar.requestFocus();
+        }
         else if (t.equals("home") && wv.getUrl() != null) home = wv.getUrl();
         else if (t.equals("cache")) wv.clearCache(true);
         else if (t.equals("cookie")) CookieManager.getInstance().removeAllCookies(null);
         else if (t.equals("hist")) wv.clearHistory();
         sp.edit().putInt("ui", uis).putInt("pg", pg).putBoolean("desk", desk)
-            .putBoolean("js", js).putString("home", home).apply();
+            .putBoolean("js", js).putFloat("spd", spd).putBoolean("adb", adb).putBoolean("skip", skip).putString("home", home).apply();
         if (rb) { rebuild(); return; }
         if (rl) { applySettings(); wv.reload(); }
         fillPanel();
@@ -397,6 +455,20 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         fr.setLayoutParams(p);
     }
 
+    void vars() {
+        wv.evaluateJavascript("window.__rate=" + spd + ";window.__skip=" + skip, null);
+    }
+
+    void toggleMini() {
+        if (isMax || isMin) return;
+        isMini = !isMini;
+        root.setPivotX(0);
+        root.setPivotY(0);
+        float z = isMini ? 0.45f : 1f;
+        root.setScaleX(z);
+        root.setScaleY(z);
+    }
+
     void size(int nw, int nh) {
         FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) root.getLayoutParams();
         p.width = nw;
@@ -414,6 +486,13 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             pOpen = !pOpen;
             sv.setVisibility(pOpen ? View.VISIBLE : View.GONE);
         }
+        else if (v == mini) toggleMini();
+        else if (v == fup) wv.findNext(false);
+        else if (v == fdn) wv.findNext(true);
+        else if (v == fx) {
+            findRow.setVisibility(View.GONE);
+            wv.clearMatches();
+        }
         else if (v == close) root.setVisibility(View.GONE);
         else if (v == min) {
             isMin = !isMin;
@@ -429,7 +508,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     public boolean onTouch(View v, MotionEvent e) {
-        if (isMax) return true;
+        if (isMax || (isMini && v == grip)) return true;
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_DOWN) {
             dx = e.getRawX() - (v == title ? root.getX() : w);
@@ -451,6 +530,11 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     public boolean onEditorAction(TextView t, int id, KeyEvent k) {
+        if (t == findBar) {
+            wv.findAllAsync(findBar.getText().toString());
+            ((InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(findBar.getWindowToken(), 0);
+            return true;
+        }
         String s = bar.getText().toString().trim();
         if (s.length() == 0) return true;
         try {
