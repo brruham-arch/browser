@@ -97,7 +97,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     boolean isMin, isMax, isMini, desk, js = true, pOpen, adb = true, skip = true;
     float spd = 1f;
     String mode = "s";
-    int fz;
+    int lastFit;
     java.util.HashSet<WebView> dm = new java.util.HashSet<WebView>();
     String lnk, img;
     int alpha = 100;
@@ -318,7 +318,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         st.setUserAgentString(d ? DESK : null);
         st.setUseWideViewPort(d);
         st.setLoadWithOverviewMode(d);
-        x.setInitialScale(pg == 100 ? 0 : pg);
+        x.setInitialScale(d ? fitPct(x) : (pg == 100 ? 0 : pg));
         if (d) dm.add(x); else dm.remove(x);
     }
 
@@ -860,15 +860,27 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     }
 
     String vp() {
-        return "(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=" + (128000 / pg + fz) + "'})()";
+        return "(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}m.content='width=" + (128000 / pg) + "'})()";
+    }
+
+    int fitPct(WebView x) {
+        int wpx = x.getWidth();
+        if (wpx <= 0) return pg == 100 ? 0 : pg;
+        return Math.max(10, (int) (100f * wpx / ((128000f / pg) * d)));
     }
 
     void refit() {
         if (wv == null || !dm.contains(wv)) return;
-        fz ^= 1;
         final WebView x = wv;
         x.postDelayed(new Runnable() {
-            public void run() { x.evaluateJavascript(vp(), null); }
+            public void run() {
+                int p = fitPct(x);
+                if (Math.abs(p - lastFit) >= 3) {
+                    lastFit = p;
+                    x.setInitialScale(p);
+                    x.reload();
+                }
+            }
         }, 350);
     }
 
