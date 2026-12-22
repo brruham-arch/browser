@@ -48,6 +48,7 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
     ScaleGestureDetector sg;
     float pz = 1, tmp = 1;
     long lt;
+    View fr;
     float d, dx, dy, oldX, oldY, px = -1, py = -1, us = 1;
     int w, h, sw, sh, pg = 100, uis = 100;
     boolean isMin, isMax, desk, js = true, pOpen;
@@ -373,6 +374,29 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
         fillPanel();
     }
 
+    void frame(int fw, int fh) {
+        if (fr == null) {
+            fr = new View(a);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(0x228AB4F8);
+            g.setStroke(dp(2), 0xFF8AB4F8);
+            g.setCornerRadius(dp(14));
+            fr.setBackground(g);
+            fr.setVisibility(View.GONE);
+            a.addContentView(fr, new FrameLayout.LayoutParams(fw, fh, Gravity.TOP | Gravity.LEFT));
+        }
+        if (fr.getVisibility() != View.VISIBLE) {
+            fr.bringToFront();
+            fr.setVisibility(View.VISIBLE);
+        }
+        fr.setX(root.getX());
+        fr.setY(root.getY());
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) fr.getLayoutParams();
+        p.width = fw;
+        p.height = fh;
+        fr.setLayoutParams(p);
+    }
+
     void size(int nw, int nh) {
         FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) root.getLayoutParams();
         p.width = nw;
@@ -417,10 +441,12 @@ public class Brw implements Runnable, View.OnClickListener, View.OnTouchListener
             } else {
                 w = Math.max(dp(240), Math.min(sw, (int) (e.getRawX() - dx)));
                 h = Math.max(dp(160), Math.min(sh, (int) (e.getRawY() - dy)));
-                long n = android.os.SystemClock.uptimeMillis();
-                if (n - lt >= 100) { lt = n; size(w, h); }
+                frame(w, h);
             }
-        } else if (act == MotionEvent.ACTION_UP && v == grip) size(w, h);
+        } else if (act == MotionEvent.ACTION_UP && v == grip) {
+            if (fr != null) fr.setVisibility(View.GONE);
+            size(w, h);
+        }
         return true;
     }
 
