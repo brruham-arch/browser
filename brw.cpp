@@ -26,18 +26,42 @@ static void L(const char* fmt, ...) {
 static JavaVM* gvm = 0;
 static jclass gcls = 0;
 
+static void* sym(const char* p) {
+    void* h = dlopen(p, RTLD_NOW | RTLD_NOLOAD);
+    if (!h) h = dlopen(p, RTLD_NOW);
+    if (!h) { const char* e = dlerror(); L("%s gagal: %s", p, e ? e : "?"); return 0; }
+    void* s = dlsym(h, "JNI_GetCreatedJavaVMs");
+    L("%s sym=%p", p, s);
+    return s;
+}
+
 static JNIEnv* getEnv() {
     if (!gvm) {
         typedef jint (*Fn)(JavaVM**, jsize, jsize*);
         Fn f = (Fn)dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs");
         L("default sym=%p", (void*)f);
-        const char* libs[] = {"libnativehelper.so", "libart.so", "libandroid_runtime.so", 0};
-        for (int i = 0; !f && libs[i]; i++) {
-            void* h = dlopen(libs[i], RTLD_NOW);
-            if (!h) { L("%s dlopen gagal", libs[i]); continue; }
-            f = (Fn)dlsym(h, "JNI_GetCreatedJavaVMs");
-            L("%s sym=%p", libs[i], (void*)f);
+        static char found[8][256];
+        int nf = 0;
+        FILE* mp = fopen("/proc/self/maps", "r");
+        if (mp) {
+            char ln[600];
+            while (nf < 8 && fgets(ln, sizeof ln, mp)) {
+                char* p = strchr(ln, '/');
+                if (!p) continue;
+                if (!strstr(p, "libart.so") && !strstr(p, "libnativehelper.so") && !strstr(p, "libandroid_runtime.so")) continue;
+                p[strcspn(p, "\n")] = 0;
+                bool dup = false;
+                for (int q = 0; q < nf; q++) if (!strcmp(found[q], p)) dup = true;
+                if (!dup) snprintf(found[nf++], 256, "%s", p);
+            }
+            fclose(mp);
         }
+        L("maps: %d lib ketemu", nf);
+        const char* libs[] = {"libnativehelper.so", "libart.so", "libandroid_runtime.so",
+            "/apex/com.android.art/lib/libnativehelper.so", "/apex/com.android.art/lib/libart.so",
+            "/apex/com.android.runtime/lib/libart.so", 0};
+        for (int q = 0; !f && libs[q]; q++) f = (Fn)sym(libs[q]);
+        for (int q = 0; !f && q < nf; q++) f = (Fn)sym(found[q]);
         if (!f) { L("GetCreatedJavaVMs tidak ketemu"); return 0; }
         jsize n = 0;
         jint rc = f(&gvm, 1, &n);
